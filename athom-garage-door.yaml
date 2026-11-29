@@ -138,7 +138,7 @@ esp32_ble_tracker:
     continuous: false
     active: true  # send scan-request packets to gather more info, like device name for some devices.
     interval: 320ms  # default 320ms - how long to spend on each advert channel
-    window:   300ms  # default 30ms - how long to actually "listen" in each interval. Reduce this if device is unstable.
+    window:   30ms  # default 30ms - how long to actually "listen" in each interval. Reduce this if device is unstable.
     # If the device cannot keep up or becomes unstable, reduce the "window" setting. This may be
     # required if your device is controlling other sensors or doing PWM for lights etc.
 
