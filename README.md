@@ -61,9 +61,9 @@ Each file contains a `dashboard_import` URL in the form `github://athom-tech/esp
 Use the GitHub Pages installer when you want the simplest first-time flash.
 
 1. Open <https://athom-tech.github.io/esp32-configs/> in a browser that supports Web Serial, such as Chrome or Edge.
-2. Connect the device over USB.
-3. Select the firmware version and device.
-4. Click the install button and follow the browser prompts.
+2. Select your device model.
+3. Choose the ESPHome firmware version.
+4. Connect the device with a USB data cable, click **Connect & install**, and follow the browser prompts.
 5. After flashing, provision Wi-Fi when prompted by the device or ESP Web Tools.
 
 The installer reads firmware manifests and binaries published by the release workflow. If the installer says firmware is unavailable, wait for the firmware release and Pages workflow to complete.
