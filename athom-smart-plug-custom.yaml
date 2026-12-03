@@ -10,7 +10,7 @@ substitutions:
   # Project Name
   project_name: "China Athom Technology.Athom Plug V3"
   # Projection version denotes the release version of the yaml file, allowing checking of deployed vs latest version
-  project_version: "v3.0.2"
+  project_version: "v3.0.3"
   # Restore the relay (GPO switch) upon reboot to state:
   relay_restore_mode: RESTORE_DEFAULT_ON
   # Set the update interval for sensors
@@ -122,13 +122,14 @@ ota:
   # Enables OTA firmware flashing from a URL (used by the update component below)
   - platform: http_request
     id: ota_http_request
+    on_begin:
+      - ble.disable:
+    on_error:
+      - ble.enable:
 
-# Required by the ota http_request platform and the update component.
-# verify_ssl: false skips TLS cert validation to reduce heap/RAM pressure during
-# the download; the manifest's MD5 still verifies firmware integrity before flashing.
 http_request:
   id: http_request_component
-  verify_ssl: false
+  verify_ssl: true
 
 update:
   # Managed updates via HTTP request: periodically checks the published manifest

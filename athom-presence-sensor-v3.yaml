@@ -10,7 +10,7 @@ substitutions:
   # Project Name
   project_name: "Athom Technology.Athom PS01C3 Presence Sensor"
   # Projection version denotes the release version of the yaml file, allowing checking of deployed vs latest version
-  project_version: "v4.0.5"
+  project_version: "v4.0.6"
   # Define a domain for this device to use. i.e. iot.home.lan (so device will appear as athom-smart-plug-v2.iot.home.lan in DNS/DHCP logs)
   dns_domain: ".local"
   # Set timezone of the smart plug. Useful if the plug is in a location different to the HA server. Can be entered in unix Country/Area format (i.e. "Australia/Sydney")
@@ -34,7 +34,7 @@ esphome:
   comment: "${device_description}"
   area: "${room}"
   name_add_mac_suffix: true
-  min_version: 2026.10.0
+  min_version: 2026.11.0
   project:
     name: "${project_name}"
     version: "${project_version}"
@@ -89,13 +89,14 @@ ota:
   # Enables OTA firmware flashing from a URL (used by the update component below)
   - platform: http_request
     id: ota_http_request
+    on_begin:
+      - ble.disable:
+    on_error:
+      - ble.enable:
 
-# Required by the ota http_request platform and the update component.
-# verify_ssl: false skips TLS cert validation to reduce heap/RAM pressure during
-# the download; the manifest's MD5 still verifies firmware integrity before flashing.
 http_request:
   id: http_request_component
-  verify_ssl: false
+  verify_ssl: true
 
 update:
   # Managed updates via HTTP request: periodically checks the published manifest

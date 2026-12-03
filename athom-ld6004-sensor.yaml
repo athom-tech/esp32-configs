@@ -4,7 +4,7 @@ substitutions:
   room: ""
   device_description: "athom esp32c6 ld6004 motion target tracking sensor"
   project_name: "China Athom Technology.PS02C3MZ Pro (LD6004)"
-  project_version: "v6.0.2"
+  project_version: "v6.0.3"
   update_interval: 60s
   # Define a domain for this device to use. i.e. iot.home.lan (so device will appear as athom-smart-plug-v2.iot.home.lan in DNS/DHCP logs)
   dns_domain: ""
@@ -109,17 +109,22 @@ web_server:
 ota:
   - platform: http_request
     id: ota_http_request
+    on_begin:
+      - ble.disable:
+    on_error:
+      - ble.enable:
   - platform: http_request
     id: ota_firmware_switch
+    on_begin:
+      - ble.disable:
+    on_error:
+      - ble.enable:
   - platform: esphome
     id: ota_esphome
 
-# Required by the ota http_request platform and the update component.
-# verify_ssl: false skips TLS cert validation to reduce heap/RAM pressure during
-# the download; the manifest's MD5 still verifies firmware integrity before flashing.
 http_request:
   id: http_request_component
-  verify_ssl: false
+  verify_ssl: true
 
 update:
   - platform: http_request
