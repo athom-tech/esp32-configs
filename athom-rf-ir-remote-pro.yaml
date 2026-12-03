@@ -156,6 +156,7 @@ ota:
 http_request:
   id: http_request_component
   verify_ssl: true
+  timeout: 30s
 
 update:
   # Managed updates via HTTP request: periodically checks the published manifest
