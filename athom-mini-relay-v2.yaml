@@ -1,18 +1,16 @@
 substitutions:
   # Default name
-  name: "athom-mini-relay-v2"
+  name: "athom-mini-relay-switch"
   # Default friendly name   
-  friendly_name: "Athom Mini Relay V2"
+  friendly_name: "Athom Mini Relay Switch"
   # Allows ESP device to be automatically linked to an 'Area' in Home Assistant. Typically used for areas such as 'Lounge Room', 'Kitchen' etc  
   room: ""
   # Description as appears in ESPHome & top of webserver page
-  device_description: "athom esp32-c3 mini relay"
+  device_description: "athom esp32-c3 mini smart relay with energy monitoring"
   # Project Name
-  project_name: "China Athom Technology.Mini Relay V2"
+  project_name: "China Athom Technology.Mini Relay Switch"
   # Projection version denotes the release version of the yaml file, allowing checking of deployed vs latest version
-  project_version: "v3.1.7"
-   # Restore the relay (GPO switch) upon reboot to state:
-  light_restore_mode: RESTORE_DEFAULT_OFF
+  project_version: "v3.1.8"
   # Set the update interval for sensors
   sensor_update_interval: 10s
   # Current Limit in Amps.
@@ -46,6 +44,30 @@ esphome:
   project:
     name: "${project_name}"
     version: "${project_version}"
+  on_boot:
+    # The selector loads at 800, before the relay light initializes at 799.
+    - priority: 799.5
+      then:
+        - lambda: |-
+            id(relay).set_state_callback([](light::LightStateRTCState &state, bool restored) {
+              const auto mode = id(power_mode).current_option();
+              if (mode != "Restore Power Off State") {
+                state.state = mode == "Always On";
+                return;
+              }
+              if (!restored) {
+                // ESPHome stored the old "Mini Switch" light under its object ID hash.
+                constexpr auto legacy_key = fnv1_hash_extend(FNV1_OFFSET_BASIS, "mini_switch");
+                auto legacy = global_preferences->make_preference<light::LightStateRTCState>(legacy_key);
+                light::LightStateRTCState previous{};
+                state.state = legacy.load(&previous) && previous.state;
+              }
+            });
+    - priority: -100
+      then:
+        - text_sensor.template.publish:
+            id: power_switch_detection_status
+            state: "Ready"
 
 esp32:
   board: esp32-c3-devkitm-1
@@ -175,6 +197,91 @@ globals:
     restore_value: yes
     initial_value: '0.0'
 
+  # The edge count is unset when switch type detection is idle.
+  - id: power_switch_detection_edges
+    type: std::optional<uint8_t>
+    initial_value: 'std::nullopt'
+
+select:
+  - platform: template
+    id: power_mode
+    name: "Power On State"
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_option: Restore Power Off State
+    options:
+      - Always Off
+      - Always On
+      - Restore Power Off State
+    set_action:
+      # The select queues its preference after set_action starts.
+      - delay: 0ms
+      - component.update: preferences_component
+
+  - platform: template
+    id: power_switch_type
+    name: "External switch type"
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_option: Latching
+    options:
+      - Latching
+      - Momentary
+    set_action:
+      - lambda: id(power_switch_reset_gesture).cancel();
+      - if:
+          condition:
+            lambda: return id(power_switch_detection_edges).has_value();
+          then:
+            - script.stop: detect_power_switch_type
+            - lambda: id(power_switch_detection_edges).reset();
+            - text_sensor.template.publish:
+                id: power_switch_detection_status
+                state: "Detection cancelled"
+
+script:
+  - id: detect_power_switch_type
+    mode: single
+    parameters:
+      initial_state: bool
+    then:
+      - lambda: |-
+          id(power_switch_detection_edges) = 0;
+          id(power_switch_reset_gesture).cancel();
+      - text_sensor.template.publish:
+          id: power_switch_detection_status
+          state: "Operate the external switch once"
+      - wait_until:
+          condition:
+            lambda: return id(power_switch_detection_edges).value_or(0) > 0;
+          timeout: 15s
+      - if:
+          condition:
+            lambda: return id(power_switch_detection_edges).value_or(0) > 0;
+          then:
+            - delay: 2s
+      - lambda: |-
+          const auto edge_count = id(power_switch_detection_edges).value_or(0);
+          const bool momentary = edge_count == 2 && initial_state && id(the_switch).state;
+          id(power_switch_detection_edges).reset();
+
+          if (edge_count == 0) {
+            id(power_switch_detection_status).publish_state("Timed out waiting for switch movement");
+            return;
+          }
+          if (edge_count != 1 && !momentary) {
+            id(power_switch_reset_gesture).cancel();
+            id(power_switch_detection_status).publish_state("Inconclusive. Try again or select the type manually.");
+            return;
+          }
+
+          auto call = id(power_switch_type).make_call();
+          call.set_option(momentary ? "Momentary" : "Latching");
+          call.perform();
+          id(power_switch_detection_status).publish_state(momentary ? "Detected Momentary" : "Detected Latching");
+
 binary_sensor:
   - platform: status
     name: "Status"
@@ -196,7 +303,7 @@ binary_sensor:
           - ON for at most 1s
           - OFF for at least 0.2s
         then:
-          - light.toggle: mini_relay
+          - light.toggle: relay
       - timing:
           - ON for at least 4s
         then:
@@ -209,12 +316,30 @@ binary_sensor:
     pin:
       number: GPIO4
       mode: INPUT_PULLUP
-    on_state:
-      - light.toggle: mini_relay
     filters:
       - delayed_on_off: 20ms
+    on_state:
+      - if:
+          condition:
+            lambda: return id(power_switch_detection_edges).has_value();
+          then:
+            - lambda: |-
+                // Three or more edges are inconclusive.
+                auto &edge_count = *id(power_switch_detection_edges);
+                if (edge_count < 3) {
+                  ++edge_count;
+                }
+          else:
+            - if:
+                condition:
+                  lambda: |-
+                    const auto type = id(power_switch_type).current_option();
+                    return type == "Latching" || (type == "Momentary" && !x);
+                then:
+                  - light.toggle: relay
     on_multi_click:
-      - timing:
+      - trigger_id: power_switch_reset_gesture
+        timing:
           - ON for at most 0.5s
           - OFF for at most 0.5s
           - ON for at most 0.5s
@@ -224,7 +349,13 @@ binary_sensor:
           - ON for at most 0.5s
           - OFF for at most 0.5s
         then:
-          - button.press: Reset
+          - if:
+              condition:
+                lambda: |-
+                  return !id(power_switch_detection_edges).has_value() &&
+                         id(power_switch_type).current_option() == "Latching";
+              then:
+                - button.press: Reset
 
 sensor:
   - platform: uptime
@@ -257,11 +388,10 @@ sensor:
       id: cse7766_current
       filters:
         - throttle_average: ${sensor_update_interval}
-        - lambda: if (x < 0.060) return 0.0; else return x;   #For the chip will report less than 3w power when no load is connected
       on_value_range:
         - above: ${current_limit}
           then:
-            - light.turn_off: mini_relay
+            - light.turn_off: relay
 
     voltage:
       name: "Voltage"
@@ -274,7 +404,6 @@ sensor:
       id: power_sensor
       filters:
         - throttle_average: ${sensor_update_interval}
-        - lambda: if (x < 3.0) return 0.0; else return x;    #For the chip will report less than 3w power when no load is connected
 
     energy:
       name: "Energy"
@@ -349,6 +478,23 @@ button:
     entity_category: config
 
   - platform: template
+    id: detect_power_switch_type_button
+    name: "Detect External switch type"
+    entity_category: config
+    on_press:
+      - if:
+          condition:
+            lambda: return id(the_switch).has_state();
+          then:
+            - script.execute:
+                id: detect_power_switch_type
+                initial_state: !lambda return id(the_switch).state;
+          else:
+            - text_sensor.template.publish:
+                id: power_switch_detection_status
+                state: "Input not ready. Try again."
+
+  - platform: template
     name: "Reset Total Energy"
     id: template_reset_total_energy
     icon: mdi:restart-alert
@@ -374,16 +520,22 @@ light:
       inverted: true
 
   - platform: binary
-    id: mini_relay
+    id: relay
     output: relay_output
-    name: "Mini Switch"
-    restore_mode: ${light_restore_mode}
+    name: "Switch"
+    restore_state: all
     on_turn_on:
       - light.turn_on: led
     on_turn_off:
       - light.turn_off: led
 
 text_sensor:
+  - platform: template
+    id: power_switch_detection_status
+    name: "Power Switch Detection Status"
+    entity_category: diagnostic
+    update_interval: never
+
   - platform: wifi_info
     ip_address:
       name: "IP Address"
@@ -398,13 +550,11 @@ text_sensor:
       id: mac_address
       entity_category: diagnostic
 
-  #  Creates a sensor showing when the device was last restarted
   - platform: template
     name: 'Last Restart'
     id: device_last_restart
     icon: mdi:clock
     entity_category: diagnostic
-#    device_class: timestamp
 
 time:
   - platform: sntp

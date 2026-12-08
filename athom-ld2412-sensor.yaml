@@ -4,7 +4,7 @@ substitutions:
   room: ""
   device_description: "athom esp32c6 ld2412 motion and presence sensor"
   project_name: "China Athom Technology.PS02C3 Pro (LD2412)"
-  project_version: "v6.0.3"
+  project_version: "v6.0.4"
   update_interval: 60s
   # Define a domain for this device to use. i.e. iot.home.lan (so device will appear as athom-smart-plug-v2.iot.home.lan in DNS/DHCP logs)
   dns_domain: ""
@@ -315,9 +315,6 @@ sensor:
 binary_sensor:
   - platform: ld2412
     ld2412_id: ld2412_radar
-    has_target:
-      name: "Presence"
-      id: ld2412_presence
     has_moving_target:
       name: "Moving Target"
       id: ld2412_has_moving_target
