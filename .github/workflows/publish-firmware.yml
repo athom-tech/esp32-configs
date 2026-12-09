@@ -68,15 +68,7 @@ jobs:
           release_tag="esphome-${esphome_version}"
           release_url="https://github.com/${GH_REPO}/releases/tag/${release_tag}"
           release_notes="Firmware built automatically from ESPHome ${esphome_version} stable release."
-          should_build="true"
-
-          if gh release view "${release_tag}" >/dev/null 2>&1; then
-            if [ "${FORCE}" = "true" ]; then
-              echo "Release ${release_tag} already exists and will be replaced after a successful build."
-            else
-              should_build="false"
-            fi
-          fi
+          should_build="$(python3 .github/scripts/publish_firmware.py should-build "${release_tag}")"
 
           {
             echo "esphome-version=${esphome_version}"
@@ -167,11 +159,19 @@ jobs:
   publish-release:
     name: Publish Release
     runs-on: ubuntu-latest
+    concurrency:
+      group: publish-firmware-release
+      queue: max
     needs:
       - prepare
       - build-firmware
     if: needs.prepare.outputs.should-build == 'true'
     steps:
+      - name: Checkout source code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
       - name: Download firmware artifacts
         uses: actions/download-artifact@v8
         with:
@@ -325,26 +325,13 @@ jobs:
             done < <(jq -r '[.builds[]? | (.ota.path? // empty), (.parts[]?.path? // empty)] | .[]' "${manifest}")
           done
 
-      - name: Create GitHub release
+      - name: Upload and publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           FORCE: ${{ inputs.force }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release-tag }}
           ESPHOME_VERSION: ${{ needs.prepare.outputs.esphome-version }}
           RELEASE_NOTES: ${{ needs.prepare.outputs.release-notes }}
         run: |
-          set -euo pipefail
-
-          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
-            if [ "${FORCE}" = "true" ]; then
-              gh release delete "${RELEASE_TAG}" --yes --cleanup-tag
-            else
-              echo "Release ${RELEASE_TAG} already exists." >&2
-              exit 1
-            fi
-          fi
-
-          gh release create "${RELEASE_TAG}" release-assets/* \
-            --title "ESPHome ${ESPHOME_VERSION} firmware" \
-            --notes "${RELEASE_NOTES}"
+          python3 -u .github/scripts/publish_firmware.py publish \
+            "${RELEASE_TAG}" release-assets "ESPHome ${ESPHOME_VERSION} firmware" "${RELEASE_NOTES}"
