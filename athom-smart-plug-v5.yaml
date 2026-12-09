@@ -251,6 +251,7 @@ sensor:
 
   - platform: bl0942
     id: bl0942_sensor
+    update_interval: 1s
     voltage:
       name: "Voltage"
       id: bl0942_voltage
