@@ -4,7 +4,7 @@ substitutions:
   room: ""
   device_description: "athom esp32c6 ld2412 motion and presence sensor"
   project_name: "China Athom Technology.PS02C3 Pro (LD2412)"
-  project_version: "v6.0.4"
+  project_version: "v6.0.5"
   update_interval: 60s
   # Define a domain for this device to use. i.e. iot.home.lan (so device will appear as athom-smart-plug-v2.iot.home.lan in DNS/DHCP logs)
   dns_domain: ""
@@ -30,7 +30,6 @@ substitutions:
 #########################GPIO#################
   BH1750_SDA_PIN: GPIO6
   BH1750_SCL_PIN: GPIO7
-  RADAR_OUT_PIN: GPIO2
   SENSOR_SDA_PIN: GPIO13
   SENSOR_SCL_PIN: GPIO12
   RADAR_TX: GPIO20
@@ -315,6 +314,12 @@ sensor:
 binary_sensor:
   - platform: ld2412
     ld2412_id: ld2412_radar
+    has_target:
+      name: "mmWave Sensor"
+      id: ld2412_has_target
+      on_release:
+        then:
+          - light.turn_off: led
     has_moving_target:
       name: "Moving Target"
       id: ld2412_has_moving_target
@@ -357,36 +362,24 @@ binary_sensor:
     filters:
       - delayed_on: 30ms
     device_class: motion
-
-  - platform: gpio
-    pin:
-      number: ${RADAR_OUT_PIN}
-      mode:
-        input: true
-        pullup: true
-    name: "mmWave Sensor"
-    id: mmwave
-    filters:
-      - delayed_on: 30ms
-    device_class: motion
-    on_release:
-      then:
-        - light.turn_off: led
+    on_press:
+      if:
+        condition:
+          switch.is_on: presence_light
+        then:
+          - light.turn_on: led
 
   - platform: template
     name: "Occupancy"
     id: occupancy
     device_class: occupancy
     lambda: |-
-      if ( id(mmwave).state and id(pir).state) {
+      if (id(ld2412_has_target).state && id(pir).state) {
         return true;
-      }
-      else if (id(mmwave).state == 0) {
+      } else if (!id(ld2412_has_target).state) {
         return false;
       }
-      else {
-        return id(occupancy).state;
-      }
+      return id(occupancy).state;
 
 switch:
   - platform: ld2412
@@ -397,6 +390,21 @@ switch:
     bluetooth:
       name: "Radar Bluetooth"
       id: ld2412_bluetooth
+
+  - platform: template
+    name: Presence Light
+    id: presence_light
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    on_turn_on:
+      if:
+        condition:
+          binary_sensor.is_on: occupancy
+        then:
+          - light.turn_on: led
+    on_turn_off:
+      - light.turn_off: led
 
 text_sensor:
   - platform: ld2412
