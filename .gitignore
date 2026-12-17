@@ -4,7 +4,7 @@
 /.esphome/
 /examples/.esphome/
 /examples
-/components/hs1811
+/components/hs1811/README.md
 **/.pioenvs/
 **/.piolibdeps/
 **/lib/

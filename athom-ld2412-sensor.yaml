@@ -30,6 +30,7 @@ substitutions:
 #########################GPIO#################
   BH1750_SDA_PIN: GPIO6
   BH1750_SCL_PIN: GPIO7
+  RADAR_OUT_PIN: GPIO2
   SENSOR_SDA_PIN: GPIO13
   SENSOR_SCL_PIN: GPIO12
   RADAR_TX: GPIO20
@@ -312,12 +313,6 @@ sensor:
 binary_sensor:
   - platform: ld2412
     ld2412_id: ld2412_radar
-    has_target:
-      name: "mmWave Sensor"
-      id: ld2412_has_target
-      on_release:
-        then:
-          - light.turn_off: led
     has_moving_target:
       name: "Moving Target"
       id: ld2412_has_moving_target
@@ -352,9 +347,7 @@ binary_sensor:
   - platform: gpio
     pin:
       number: ${PIR_PIN}
-      mode:
-        input: true
-        pullup: true
+      mode: INPUT_PULLUP
     name: "Pir Sensor"
     id: pir
     filters:
@@ -366,6 +359,20 @@ binary_sensor:
           switch.is_on: presence_light
         then:
           - light.turn_on: led
+
+  - platform: gpio
+    pin:
+      number: ${RADAR_OUT_PIN}
+      mode: INPUT_PULLUP
+    name: "mmWave Sensor"
+    id: ld2412_has_target
+    device_class: occupancy
+    icon: mdi:account
+    filters:
+      - delayed_on: 30ms
+    on_release:
+      then:
+        - light.turn_off: led
 
   - platform: template
     name: "Occupancy"
@@ -448,9 +455,6 @@ number:
     max_distance_gate:
       name: "Maximum Distance Gate"
       id: ld2412_max_distance_gate
-    light_threshold:
-      name: "Light Threshold"
-      id: ld2412_light_threshold
     gate_0:
       move_threshold:
         name: "Gate 0 Move Threshold"

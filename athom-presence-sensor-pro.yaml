@@ -265,9 +265,7 @@ binary_sensor:
   - platform: gpio
     pin:
       number: ${PIR_PIN}
-      mode:
-        input: true
-        pullup: true
+      mode: INPUT_PULLUP
     name: "Pir Sensor"
     id: pir
     filters:
@@ -284,9 +282,7 @@ binary_sensor:
   - platform: gpio
     pin:
       number: ${RADAR_OUT_PIN}
-      mode:
-        input: true
-        pullup: true
+      mode: INPUT_PULLUP
     name: "mmWave Sensor"
     id: mmwave
     filters:
