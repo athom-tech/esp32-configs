@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -71,17 +72,31 @@ def manifest_paths(manifest):
             yield ota, True
 
 
+def variant_manifest_names(manifest_names):
+    # Deployed selectors require /firmware/<target>-...ota.bin for both
+    # sensor variants and the switch back to the standard firmware.
+    names = set()
+    for name in manifest_names:
+        for suffix in ("-scd40.manifest.json", "-sht40.manifest.json"):
+            if name.endswith(suffix):
+                names.add(name)
+                names.add(name.removesuffix(suffix) + ".manifest.json")
+    return names
+
+
 @dataclass
 class ReleaseFiles:
     entry: dict
     files: dict
     binaries: dict
     aliases: dict
+    ota_aliases: set[str]
 
     @property
     def size(self):
         return (sum(map(len, self.files.values())) + sum(map(len, self.aliases.values()))
-                + sum(asset["size"] for asset in self.binaries.values()))
+                + sum(asset["size"] for asset in self.binaries.values())
+                + sum(self.binaries[name]["size"] for name in self.ota_aliases))
 
 
 def prepare_release(release, scratch, pool, *, latest):
@@ -108,10 +123,11 @@ def prepare_release(release, scratch, pool, *, latest):
     names = list(dict.fromkeys([GENERIC_MANIFEST, *manifest_names]))
     files = {"devices.json": devices_file}
     aliases = {"devices.json": devices_file} if latest else {}
+    variant_manifests = variant_manifest_names(manifest_names)
+    ota_aliases = set()
     binaries = {}
     for name, contents in zip(names, pool.map(read_file, names), strict=True):
         manifest = json.loads(contents)
-        local_paths = []
         for reference, is_ota in manifest_paths(manifest):
             path = reference["path"]
             if path.startswith(("https://", "http://")):
@@ -120,14 +136,18 @@ def prepare_release(release, scratch, pool, *, latest):
             asset = require_asset(filename)
             if is_ota and not latest:
                 reference["path"] = asset["browser_download_url"]
-            else:
-                binaries[filename] = asset
-                local_paths.append((reference, filename))
+                continue
 
+            binaries[filename] = asset
+            if latest:
+                if is_ota and name in variant_manifests:
+                    ota_aliases.add(filename)
+                else:
+                    reference["path"] = f"{version}/{filename}"
+
+        # Keep the release's original relative paths inside the latest version folder.
         files[name] = contents if latest else json_bytes(manifest)
         if latest:
-            for reference, filename in local_paths:
-                reference["path"] = f"{version}/{filename}"
             aliases[name] = json_bytes(manifest)
 
     entry = {
@@ -138,7 +158,7 @@ def prepare_release(release, scratch, pool, *, latest):
             for device, name in zip(devices, manifest_names, strict=True)
         ],
     }
-    return ReleaseFiles(entry, files, binaries, aliases)
+    return ReleaseFiles(entry, files, binaries, aliases, ota_aliases)
 
 
 def write_release(files, staging, pool):
@@ -151,6 +171,8 @@ def write_release(files, staging, pool):
     targets = [folder / name for name in files.binaries]
     for _ in pool.map(download, files.binaries.values(), targets):
         pass
+    for name in files.ota_aliases:
+        shutil.copyfile(folder / name, staging / name)
 
 
 def build_site(github, output, *, max_bytes=MAX_SITE_BYTES):

@@ -7,6 +7,7 @@ on:
     paths:
       - 'static/**'
       - '.github/scripts/fetch_pages_firmware.py'
+      - '.github/scripts/test_fetch_pages_firmware.py'
       - '.github/scripts/publish_firmware.py'
       - '.github/workflows/publish-pages.yml'
   workflow_run:
@@ -18,6 +19,7 @@ on:
     paths:
       - 'static/**'
       - '.github/scripts/fetch_pages_firmware.py'
+      - '.github/scripts/test_fetch_pages_firmware.py'
       - '.github/scripts/publish_firmware.py'
       - '.github/workflows/publish-pages.yml'
 
@@ -39,6 +41,9 @@ jobs:
     steps:
       - name: Checkout source code
         uses: actions/checkout@v6
+
+      - name: Test firmware paths
+        run: python3 .github/scripts/test_fetch_pages_firmware.py
 
       - run: mkdir -p output
 
