@@ -4,7 +4,7 @@ substitutions:
   room: ""
   device_description: "athom esp32c6 ld2412 motion and presence sensor"
   project_name: "China Athom Technology.PS02C3 Pro (LD2412)"
-  project_version: "v6.0.6"
+  project_version: "v6.0.7"
   update_interval: 60s
   # Define a domain for this device to use. i.e. iot.home.lan (so device will appear as athom-smart-plug-v2.iot.home.lan in DNS/DHCP logs)
   dns_domain: ""
@@ -50,23 +50,34 @@ esphome:
   project:
     name: "${project_name}"
     version: "${project_version}"
+  includes:
+    - <driver/gpio.h>
   on_boot:
-    priority: -100
-    then:
-      - lambda: |-
-          id(firmware_switch_update).add_on_state_callback([]() {
-            auto &target = id(firmware_target_file);
-            if (target.empty()) {
-              return;
-            }
-            const auto &info = id(firmware_switch_update).update_info;
-            // Releases name each binary <yaml-stem>-<device-name>-esp32c6.ota.bin.
-            const std::string expected_url = "${firmware_url}/" + target + "-${firmware_base_file}-esp32c6.ota.bin";
-            if (info.firmware_url == expected_url && info.md5.size() == 32 &&
-                info.md5.find_first_not_of("0123456789abcdef") == std::string::npos) {
-              target.clear();
-            }
-          });
+    - priority: 1100
+      then:
+        - lambda: |-
+            // GPIO21 is the LD2412 receive pin. Select GPIO before the UART is initialized.
+            const auto reset_result = gpio_reset_pin(GPIO_NUM_21);
+            const auto input_result = gpio_set_direction(GPIO_NUM_21, GPIO_MODE_INPUT);
+            const auto pull_result = gpio_set_pull_mode(GPIO_NUM_21, GPIO_PULLUP_ONLY);
+            ESP_LOGI("radar_rx", "GPIO21 reset=%s, input=%s, pullup=%s",
+                     esp_err_to_name(reset_result), esp_err_to_name(input_result), esp_err_to_name(pull_result));
+    - priority: -100
+      then:
+        - lambda: |-
+            id(firmware_switch_update).add_on_state_callback([]() {
+              auto &target = id(firmware_target_file);
+              if (target.empty()) {
+                return;
+              }
+              const auto &info = id(firmware_switch_update).update_info;
+              // Releases name each binary <yaml-stem>-<device-name>-esp32c6.ota.bin.
+              const std::string expected_url = "${firmware_url}/" + target + "-${firmware_base_file}-esp32c6.ota.bin";
+              if (info.firmware_url == expected_url && info.md5.size() == 32 &&
+                  info.md5.find_first_not_of("0123456789abcdef") == std::string::npos) {
+                target.clear();
+              }
+            });
 
 esp32:
   board: esp32-c6-devkitm-1
