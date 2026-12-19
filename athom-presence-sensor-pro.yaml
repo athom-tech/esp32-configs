@@ -10,7 +10,7 @@ substitutions:
   # Project Name
   project_name: "China Athom Technology.Athom PS01C3 Pro"
   # Projection version denotes the release version of the yaml file, allowing checking of deployed vs latest version
-  project_version: "v6.0.3"
+  project_version: "v6.0.4"
   # Define a domain for this device to use. i.e. iot.home.lan (so device will appear as athom-smart-plug-v2.iot.home.lan in DNS/DHCP logs)
   dns_domain: ".local"
   # Set timezone of the smart plug. Useful if the plug is in a location different to the HA server. Can be entered in unix Country/Area format (i.e. "Australia/Sydney")
@@ -213,6 +213,10 @@ bluetooth_proxy:
 dashboard_import:
   package_import_url: github://athom-tech/esp32-configs/${firmware_file}.yaml
 
+external_components:
+  - source: github://athom-tech/esp32-configs@main
+    components: [hs1811]
+
 light:
   - platform: status_led
     name: "Status LED"
@@ -239,6 +243,16 @@ uart:
   rx_pin: ${RADAR_RX}
   id: uart_bus
   baud_rate: 115200
+  data_bits: 8
+  parity: NONE
+  stop_bits: 1
+  rx_buffer_size: 1024
+
+hs1811:
+  id: hs1811_radar
+  uart_id: uart_bus
+  auto_configure: true
+  config_debounce: 2s
 
 binary_sensor:
   - platform: status
@@ -260,7 +274,7 @@ binary_sensor:
       - timing:
           - ON for at least 4s
         then:
-          - button.press: factory_reset_device
+          - button.press: Reset
 
   - platform: gpio
     pin:
@@ -308,6 +322,15 @@ binary_sensor:
       }
 
 sensor:
+  - platform: hs1811
+    hs1811_id: hs1811_radar
+    target_distance:
+      name: "Target Distance"
+      id: hs1811_target_distance
+    target_snr:
+      name: "Target SNR"
+      id: hs1811_target_snr
+
   - platform: uptime
     name: "Uptime Sensor"
     id: uptime_sensor
@@ -350,18 +373,6 @@ sensor:
 
 switch:
   - platform: template
-    name: "mmWave Status"
-    id: mmwave_sensor
-    internal: true
-    entity_category: config
-    optimistic: true
-    restore_mode: DISABLED
-    turn_on_action:
-      - uart.write: "sensorStart\r\n"
-    turn_off_action:
-      - uart.write: "sensorStop\r\n"
-
-  - platform: template
     name: Presence Light
     id: presence_light
     entity_category: config
@@ -377,189 +388,65 @@ switch:
       - light.turn_off: led
 
 number:
-  - platform: template
-    name: Farthest Detection          #Value range: 1.9 ~ 12m  Default: 6
-    id: Farthest_Detection
-    entity_category: config
-    min_value: 1.9
-    max_value: 12
-    initial_value: 6
-    optimistic: true
-    step: 0.1
-    restore_value: true
-    unit_of_measurement: m
-    mode: slider
-    set_action:
-      - switch.turn_off: mmwave_sensor
-      - delay: 500ms
-      - uart.write: !lambda
-          std::string ranges = "setRange 1.8 " + str_sprintf("%.1f",id(Farthest_Detection).state) + "\r\n";
-          return std::vector<uint8_t>(ranges.begin(), ranges.end());
-      - delay: 500ms
-      - uart.write: "saveConfig\r\n"
-      - delay: 500ms
-      - switch.turn_on: mmwave_sensor
-
-  - platform: template
-    name: Maintain Sensitivity                 #Value range: 0 ~ 9   Default Maintain sensitivity: 7    Default Trigger sensitivity: 5
-    id: Maintain_Sensitivity
-    entity_category: config
-    min_value: 0
-    max_value: 9
-    initial_value: 7
-    optimistic: true
-    step: 1
-    restore_value: true
-    mode: slider
-    set_action:
-      - switch.turn_off: mmwave_sensor
-      - delay: 500ms
-      - uart.write: !lambda
-          std::string sensitivitys = "setSensitivity " + str_sprintf("%.0f",id(Maintain_Sensitivity).state) + " " + str_sprintf("%.0f",id(Trigger_Sensitivity).state) + "\r\n";
-          return std::vector<uint8_t>(sensitivitys.begin(), sensitivitys.end());
-      - delay: 500ms
-      - uart.write: "saveConfig\r\n"
-      - delay: 500ms
-      - switch.turn_on: mmwave_sensor
-
-
-  - platform: template
-    name: Trigger Sensitivity     #Value range: 0 ~ 9   Default Maintain sensitivity: 7    Default Trigger sensitivity: 5
-    id: Trigger_Sensitivity
-    entity_category: config
-    min_value: 0
-    max_value: 9
-    initial_value: 5
-    optimistic: true
-    step: 1
-    restore_value: true
-    mode: slider
-    set_action:
-      - switch.turn_off: mmwave_sensor
-      - delay: 500ms
-      - uart.write: !lambda
-          std::string sensitivityss = "setSensitivity " + str_sprintf("%.0f",id(Maintain_Sensitivity).state) + " " + str_sprintf("%.0f",id(Trigger_Sensitivity).state) + "\r\n";
-          return std::vector<uint8_t>(sensitivityss.begin(), sensitivityss.end());
-      - delay: 500ms
-      - uart.write: "saveConfig\r\n"
-      - delay: 500ms
-      - switch.turn_on: mmwave_sensor
-
-  - platform: template
-    name: Detection Delay      #Confirmation delay      Value range: 0 ～ 100  default 0.050 seconds.
-    id: Detection_Delay
-    entity_category: config
-    min_value: 0.1
-    max_value: 60
-    initial_value: 0.1
-    optimistic: true
-    step: 0.1
-    restore_value: true
-    unit_of_measurement: seconds
-    mode: slider
-    set_action:
-      - switch.turn_off: mmwave_sensor
-      - delay: 500ms
-      - uart.write: !lambda |-
-          std::string detections = "setLatency " + str_sprintf("%.1f",id(Detection_Delay).state) + " " + str_sprintf("%.0f",id(Fading_Time).state) + "\r\n";
-          return std::vector<uint8_t>(detections.begin(),detections.end());
-      - delay: 500ms
-      - uart.write: "saveConfig\r\n"
-      - delay: 500ms
-      - switch.turn_on: mmwave_sensor
-
-  - platform: template
-    name: Fading Time           #Fade-out delay        Value range: 0.5 ～ 1500, default 15 seconds.
-    id: Fading_Time
-    entity_category: config
-    min_value: 1
-    max_value: 300
-    initial_value: 15
-    optimistic: true
-    step: 1
-    restore_value: true
-    unit_of_measurement: seconds
-    mode: auto
-    set_action:
-      - switch.turn_off: mmwave_sensor
-      - delay: 500ms
-      - uart.write: !lambda |-
-          std::string fadings = "setLatency " + str_sprintf("%.1f",id(Detection_Delay).state) + " " + str_sprintf("%.0f",id(Fading_Time).state) + "\r\n";
-          return std::vector<uint8_t>(fadings.begin(), fadings.end());
-      - delay: 500ms
-      - uart.write: "saveConfig\r\n"
-      - delay: 500ms
-      - switch.turn_on: mmwave_sensor
-
-  - platform: template
-    name: Blockade Time                  #Configure block time        Value range: 1 ～ 255, default 1 seconds.
-    id: Blockade_Time
-    entity_category: config
-    min_value: 1
-    max_value: 255
-    initial_value: 1
-    optimistic: true
-    step: 1
-    restore_value: true
-    unit_of_measurement: seconds
-    mode: slider
-    set_action:
-      - switch.turn_off: mmwave_sensor
-      - delay: 500ms
-      - uart.write: !lambda
-          std::string blockades = "setInhibit " + str_sprintf("%.0f",x) + "\r\n";
-          return std::vector<uint8_t>(blockades.begin(), blockades.end());
-      - delay: 500ms
-      - uart.write: "saveConfig\r\n"
-      - delay: 500ms
-      - switch.turn_on: mmwave_sensor
+  - platform: hs1811
+    hs1811_id: hs1811_radar
+    max_distance:
+      name: "Farthest Detection"
+      id: Farthest_Detection
+      mode: slider
+    range_reduction:
+      name: "Range Reduction"
+      id: hs1811_range_reduction
+      mode: slider
+    maintain_sensitivity:
+      name: "Maintain Sensitivity"
+      id: Maintain_Sensitivity
+      mode: slider
+    trigger_sensitivity:
+      name: "Trigger Sensitivity"
+      id: Trigger_Sensitivity
+      mode: slider
+    detection_delay:
+      name: "Detection Delay"
+      id: Detection_Delay
+      mode: box
+    fading_time:
+      name: "Fading Time"
+      id: Fading_Time
+      mode: box
+    inhibit_time:
+      name: "Blockade Time"
+      id: Blockade_Time
+      mode: box
 
 button:
+  - platform: hs1811
+    hs1811_id: hs1811_radar
+    factory_reset:
+      name: "Radar Factory Reset"
+      id: hs1811_factory_reset
+    restart:
+      name: "Restart Radar"
+      id: hs1811_restart
+    read_configuration:
+      name: "Read Configuration"
+      id: hs1811_read_configuration
+
   - platform: factory_reset
     name: Restart with Factory Default Settings
     id: Reset
     entity_category: config
-    internal: true
-  - platform: template
-    name: "Reset device"
-    id: "factory_reset_device"
-    entity_category: config
-    on_press:
-      - switch.turn_off: mmwave_sensor
-      - delay: 500ms
-      - uart.write: "resetCfg\r\n"
-      - delay: 1s
-      - switch.turn_on: mmwave_sensor
-      - button.press: Reset
 
   - platform: restart
     name: Restart_esp
     id: restart_esp
     entity_category: config
-    internal: true
 
   - platform: safe_mode
     name: "Safe Mode"
     id: id_safe_mode
     internal: false
     entity_category: config
-
-  - platform: template
-    name: "Restart_mmWave"
-    id: "restart_mmwave"
-    entity_category: config
-    internal: true
-    on_press:
-      - uart.write: "resetSystem\r\n"
-
-  - platform: template
-    name: Restart device
-    id: template_restart_device
-    entity_category: config
-    on_press:
-      - button.press: restart_mmwave
-      - delay: 1s
-      - button.press: restart_esp
 
   - platform: template
     name: "Install Selected Firmware"
@@ -647,6 +534,18 @@ script:
           force_update: true
 
 text_sensor:
+  - platform: hs1811
+    hs1811_id: hs1811_radar
+    hardware_version:
+      name: "Hardware Version"
+      id: hs1811_hardware_version
+    firmware_version:
+      name: "Firmware Version"
+      id: hs1811_firmware_version
+    status:
+      name: "Radar Status"
+      id: hs1811_status
+
   - platform: wifi_info
     ip_address:
       name: "IP Address"
