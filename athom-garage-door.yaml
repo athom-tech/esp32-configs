@@ -178,13 +178,18 @@ binary_sensor:
     id: id_status
 
   - platform: gpio
+    id: contact_input
+    internal: true
+    pin:
+      number: GPIO18
+      inverted: "${status_inverted}"
+
+  - platform: template
     name: "Contact"
     disabled_by_default: true
     device_class: garage_door
     id: contact
-    pin:
-      number: GPIO18
-      inverted: "${status_inverted}"
+    lambda: "return id(contact_input).state != id(invert_contact).state;"
     filters:
       - delayed_on: 20ms
 
@@ -227,6 +232,13 @@ button:
     entity_category: config
 
 switch:
+  - platform: template
+    name: "Invert Contact"
+    id: invert_contact
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
   - platform: gpio
     pin: GPIO7
     name: "Relay"
