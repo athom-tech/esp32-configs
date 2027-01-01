@@ -10,7 +10,7 @@ substitutions:
   # Project Name
   project_name: "China Athom Technology.Garage Door Opener"
   # Project version denotes the release version of the yaml file, allowing checking of deployed vs latest version
-  project_version: "v3.1.9"
+  project_version: "v3.1.10"
   # Status inverted
   status_inverted: "true"
   # Define a domain for this device to use. i.e. iot.home.lan (so device will appear as athom-smart-plug-v2.iot.home.lan in DNS/DHCP logs)
@@ -178,13 +178,18 @@ binary_sensor:
     id: id_status
 
   - platform: gpio
+    id: contact_input
+    internal: true
+    pin:
+      number: GPIO18
+      inverted: "${status_inverted}"
+
+  - platform: template
     name: "Contact"
     disabled_by_default: true
     device_class: garage_door
     id: contact
-    pin:
-      number: GPIO18
-      inverted: "${status_inverted}"
+    lambda: "return id(contact_input).state != id(invert_contact).state;"
     filters:
       - delayed_on: 20ms
 
@@ -227,6 +232,13 @@ button:
     entity_category: config
 
 switch:
+  - platform: template
+    name: "Invert Contact"
+    id: invert_contact
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
   - platform: gpio
     pin: GPIO7
     name: "Relay"
