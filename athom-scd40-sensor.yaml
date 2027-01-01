@@ -59,6 +59,8 @@ esp32:
   variant: ESP32C3
   framework:
     type: esp-idf
+    advanced: 
+      flash_chip: generic
     version: recommended
     sdkconfig_options:
       # @grigi found in testing that these options resulted in better responsiveness.
